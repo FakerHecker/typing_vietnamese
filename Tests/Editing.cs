@@ -50,7 +50,16 @@ public static class Editing
             { "123", "123" }, { "a, b.", "a, b." },
             { "\b", "" }, { "a\b\b", "" },
             { "a\bb", "b" }, { "a b\b", "a " },
-            { "dd", "đ" }, { "oo", "ô" }, { "ee", "ê" }
+            { "dd", "đ" }, { "oo", "ô" }, { "ee", "ê" },
+            { "release", "release" }, { "please", "please" }, { "teacher", "teacher" },
+            { "increase", "increase" }, { "feel", "feel" }, { "sleep", "sleep" },
+            { "Release", "Release" }, { "RELEASE", "RELEASE" }, { "book", "book" },
+            { "next", "next" }, { "street", "street" }, { "github", "github" },
+            { "release me", "release me" }, { "release\b\b", "relea" },
+            { "ddawks", "đắk" }, { "kyss", "kys" },
+            { "w", "ư" }, { "ww", "w" }, { "WW", "W" }, { "Ww", "W" },
+            { "wwa", "wa" }, { "uw", "ư" },
+            { "uww", "uw" }, { "tuww", "tuw" }, { "wa", "ưa" }
         };
         string[,] vni = {
             { "xin cha2o", "xin chào" }, { "ca3m o7n", "cảm ơn" },
