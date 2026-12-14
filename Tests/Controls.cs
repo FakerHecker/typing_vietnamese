@@ -17,8 +17,8 @@ internal sealed partial class WindowsInput
             string before=e.Word, after;
             if (char.IsLetter(key) || (vni && char.IsDigit(key))) after=e.Push(key);
             else {
-                if (key=='\b') e.Push(key); else e.Reset();
-                after=before+key;
+                if (key=='\b') { e.Push(key); after=before+key; }
+                else after=e.Boundary(key==' ')+key;
             }
             foreach (Input input in Replacement(before,after)) {
                 Keyboard k=input.payload.key;

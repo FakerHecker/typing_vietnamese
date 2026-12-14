@@ -3,6 +3,9 @@ using System.Drawing;
 using System.Threading;
 using System.Windows.Forms;
 
+[assembly: System.Reflection.AssemblyVersion("1.0.1.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("1.0.1")]
+
 internal sealed partial class Tray : ApplicationContext
 {
     [System.Runtime.InteropServices.DllImport("user32.dll")]

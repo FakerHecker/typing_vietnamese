@@ -52,14 +52,21 @@ public static class Tones
         if (check == null) throw new ArgumentNullException("check");
         const string telex = "sfrxj";
         const string vni = "12345";
+        const string delayed =
+            " bas cas car har las mas tas var ans bes des lef les mes mer nex res ses ser tes tex ver " +
+            "dis dif kis lis mis mir sis bos chos cos cof cor hos los mos mor sof sor bus bur cur mus ";
         foreach (string row in Tables)
         {
             string[] forms = row.Split('|');
             for (int i = 0; i < 5; i++)
             {
-                check(false, forms[0] + telex[i], forms[i + 1]);
+                string keys = forms[0] + telex[i];
+                bool pending = delayed.Contains(" "+keys+" ");
+                string boundary = pending ? " " : "";
+                if (pending) check(false, keys, keys);
+                check(false, keys + boundary, forms[i + 1] + boundary);
                 check(true, forms[0] + vni[i], forms[i + 1]);
-                check(false, forms[0].ToUpperInvariant() + telex[i], forms[i + 1].ToUpperInvariant());
+                check(false, forms[0].ToUpperInvariant() + telex[i] + boundary, forms[i + 1].ToUpperInvariant() + boundary);
                 check(true, forms[0].ToUpperInvariant() + vni[i], forms[i + 1].ToUpperInvariant());
             }
         }

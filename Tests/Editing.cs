@@ -4,6 +4,93 @@ public static class Editing
 {
     public static void Run(Action<bool, string, string> check)
     {
+        foreach (string word in Engine.EnglishWords) {
+            for (int i=1; i<=word.Length; i++) {
+                string part = "hello " + word.Substring(0,i);
+                check(false,part,part);
+            }
+            check(false,"hello "+word+" ","hello "+word+" ");
+        }
+        check(false,"marry blurry parrot valley", "marry blurry parrot valley");
+        check(false,"em cos", "em có");
+        foreach (string word in new [] { "extension", "EXTERNAL", "ExTeNsIoN", "example", "export",
+            "execute", "exercise", "extract", "explain", "extqwrsj", "next", "text", "texture",
+            "fixed", "fox", "exit", "extraordinary", "exquisite" }) {
+            for (int i=1; i<=word.Length; i++)
+                check(false,word.Substring(0,i),word.Substring(0,i));
+        }
+        foreach (string word in ("Aaron Aardvark SaaS Hawaii feel see meet need green coffee week screen speed " +
+            "book good look food cool moon Google add address middle odd award awesome draw power show now down " +
+            "window offline feedback meeting balloon checkout zoom pizza jazz").Split(' ')) {
+            for (int i=1; i<=word.Length; i++)
+                check(false,word.Substring(0,i),word.Substring(0,i));
+            check(false,word+" ",word+" ");
+        }
+        check(false,"the moon, right now, go down!", "the moon, right now, go down!");
+        check(false,"hocj moon toans", "học môn toán");
+        check(false,"cais now", "cái nơ");
+        check(false,"Tooi thichs coffee vaf Google", "Tôi thích coffee và Google");
+        check(false,"coffee\b\b\b\b\b\bbook", "book");
+        check(false,"Tooi tieengs ddawng dduowngf", "Tôi tiếng đăng đường");
+        check(false,"aaa eee ooo ddd", "aa ee oo dd");
+        check(false,"aa ee oo dd aw ow uw w wa ", "â ê ô đ ă ơ ư ư ưa ");
+        check(true,"aa ee oo dd aw ow uw w", "aa ee oo dd aw ow uw w");
+        check(false,"geek beekeeper boombox", "geek beekeeper boombox");
+        check(false,"Tooi meet", "Tôi meet");
+        check(false,"Tooi power", "Tôi power");
+        check(false,"Tooi ddang hocj moon toans", "Tôi đang học môn toán");
+        foreach (string word in "este Este ESTE esteem ester estero estimate estate escape especially essay essential".Split(' ')) {
+            for (int i=1; i<=word.Length; i++)
+                check(false,word.Substring(0,i),word.Substring(0,i));
+            check(false,word+" ",word+" ");
+        }
+        foreach (string word in ("data these those does here there more user users use reset list cost lost host " +
+            "rest post west cursor core basic chosen session carry current correct boss mass pressure " +
+            "arrow assert assess assign assist assume assure asset possible success access class " +
+            "ASSET Address Assistant stress pressing array mirror error").Split(' ')) {
+            check(false,word+" ",word+" ");
+            check(false,"hello "+word+" ", "hello "+word+" ");
+        }
+        foreach (string sentence in new [] { "this is his first assignment", "she has more data",
+            "hello as if or us her", "please reset user password", "the box is six",
+            "hello array assistant", "hello unknown", "hello data entry" }) {
+            for (int i=1; i<=sentence.Length; i++)
+                check(false,sentence.Substring(0,i),sentence.Substring(0,i));
+        }
+        check(false,"test, tieengs Vieetj", "test, tiếng Việt");
+        check(false,"array\b\b\b\b\btooi", "tôi");
+        check(false,"hello thisch", "hello thích");
+        check(false,"es est ese eets", "é ét ế ết");
+        check(false,"este\b ", "ét ");
+        check(false,"este, tieengs Vieetj", "este, tiếng Việt");
+        check(false,"hello este", "hello este");
+        check(true,"este e1", "este é");
+        check(false,"ex ", "ẽ ");
+        check(false,"besn", "bén");
+        check(false,"best last must test software", "best last must test software");
+        check(false,"hello execute", "hello execute");
+        check(false,"EX, tex! nex?", "Ẽ, tẽ! nẽ?");
+        check(false,"ext\b ", "ẽ ");
+        check(false,"ex\bs", "es");
+        check(false,"ex\bs ", "é ");
+        check(false,"extension, tieengs Vieetj", "extension, tiếng Việt");
+        check(false,"extwfsjx. chaof", "extwfsjx. chào");
+        check(true,"extension e4", "extension ẽ");
+        const string phrase = "Hello world this is a test of software book release next week";
+        for (int i=1; i<=phrase.Length; i++) {
+            string part=phrase.Substring(0,i);
+            check(false,part,part);
+        }
+        check(false,"test TEST Test", "test TEST Test");
+        check(false,"testing, tests", "testing, tests");
+        check(false,"this is a test", "this is a test");
+        check(false,"thisch", "thích");
+        check(false,"hello too\bi", "hello toi");
+        check(false,"Tooi love you, tieengs Vieetj!", "Tôi love you, tiếng Việt!");
+        check(false,"hello tooi chaof banj", "hello tôi chào bạn");
+        check(false,"hello book\b\b\b\btest", "hello test");
+        check(false,"hello, as tes sof boo ", "hello, á té sò bô ");
+        check(true,"hello test a1", "hello test á");
         string[,] telex = {
             { "xin chao", "xin chao" },
             { "xin chaof", "xin chào" },
@@ -57,9 +144,9 @@ public static class Editing
             { "next", "next" }, { "street", "street" }, { "github", "github" },
             { "release me", "release me" }, { "release\b\b", "relea" },
             { "ddawks", "đắk" }, { "kyss", "kys" },
-            { "w", "ư" }, { "ww", "w" }, { "WW", "W" }, { "Ww", "W" },
+            { "w ", "ư " }, { "ww", "w" }, { "WW", "W" }, { "Ww", "W" },
             { "wwa", "wa" }, { "uw", "ư" },
-            { "uww", "uw" }, { "tuww", "tuw" }, { "wa", "ưa" }
+            { "uww", "uw" }, { "tuww", "tuw" }, { "wa ", "ưa " }
         };
         string[,] vni = {
             { "xin cha2o", "xin chào" }, { "ca3m o7n", "cảm ơn" },

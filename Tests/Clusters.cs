@@ -27,8 +27,11 @@ static class Clusters
                 string expected=p.Length==3 ? p[2][i].ToString() : p[i+2];
                 for (int mode=0;mode<2;mode++) {
                     string keys=p[mode]+(i==0 ? "" : (mode==0 ? "_sfrxj" : "_12345")[i].ToString());
-                    check(mode==1,keys,expected);
-                    check(mode==1,keys.ToUpperInvariant(),expected.ToUpperInvariant());
+                    bool pending = mode==0 && (" aa aar aw ow ").Contains(" "+keys+" ");
+                    if (pending) check(false,keys,keys);
+                    string end = pending ? " " : "";
+                    check(mode==1,keys+end,expected+end);
+                    check(mode==1,keys.ToUpperInvariant()+end,expected.ToUpperInvariant()+end);
                 }
             }
         }

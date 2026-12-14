@@ -81,6 +81,14 @@ internal sealed partial class WindowsInput : IDisposable
         }
         return CallNextHookEx(IntPtr.Zero,code,msg,data);
     }
+    static readonly int[] Punctuation = {186,187,188,189,190,191,192,219,220,221,222};
+    static char Separator(int vk, bool shift)
+    {
+        if (vk==32) return ' ';
+        if (shift && vk>=48 && vk<=57) return ")!@#$%^&*("[vk-48];
+        int index = Array.IndexOf(Punctuation,vk);
+        return index<0 ? '\0' : (shift ? ":+<_>?~{|}\"" : ";=,-./`[\\]'")[index];
+    }
     bool ProcessKey(int vk,bool up)
     {
         bool shift=vk==160 || vk==161, ctrl=vk==162 || vk==163;
@@ -95,7 +103,9 @@ internal sealed partial class WindowsInput : IDisposable
         if (!Enabled || Down(17) || Down(18) || Down(91) || Down(92)) { engine.Reset(); return false; }
         bool upper=Down(16);
         if (vk==8 && !upper) { engine.Push('\b'); return false; }
-        if (!(vk>=65 && vk<=90) && !(Vni && !upper && vk>=48 && vk<=57)) { engine.Reset(); return false; }
+        bool typing = (vk>=65 && vk<=90) || (Vni && !upper && vk>=48 && vk<=57);
+        char separator = typing ? '\0' : Separator(vk,upper);
+        if (!typing && separator=='\0') { engine.Reset(); return false; }
         FocusInfo info=new FocusInfo {size=Marshal.SizeOf(typeof(FocusInfo))};
         if (!GetGUIThreadInfo(0,ref info) || info.focus==IntPtr.Zero) { engine.Reset(); return false; }
         if (focus!=info.focus) { engine.Reset(); focus=info.focus; }
@@ -106,8 +116,9 @@ internal sealed partial class WindowsInput : IDisposable
         }
         char c=(char)vk;
         if (!(upper ^ ((GetKeyState(20)&1)!=0))) c=char.ToLowerInvariant(c);
-        if (engine.Word.Length>=32) engine.Reset();
-        string before=engine.Word, after=engine.Push(c);
+        if (typing && engine.Word.Length>=32) engine.Reset();
+        if (!typing) c=separator;
+        string before=engine.Word, after=typing ? engine.Push(c) : engine.Boundary(c==' ')+c;
         if (before+c==after) return false;
         Input[] events=Replacement(before,after);
         if (events.Length==0) return true;
