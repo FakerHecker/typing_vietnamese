@@ -4,25 +4,16 @@ Bộ gõ tiếng Việt nhỏ gọn cho Windows, hỗ trợ Telex và VNI. Toàn
 
 *A small Vietnamese input method for Windows (Telex and VNI), written in C# 5 for .NET Framework 4.x. No installer, no dependencies.*
 
-Phiên bản hiện tại: 1.0.1.
+## Tải về
 
-## Biên dịch và chạy
+[Tải GoViet.exe bản mới nhất](https://github.com/FakerHecker/typing_vietnamese/releases/latest/download/GoViet.exe) (khoảng 60 KB), hoặc xem các phiên bản và ghi chú thay đổi ở [Releases](https://github.com/FakerHecker/typing_vietnamese/releases).
 
-Cần Windows có .NET Framework 4.x (Windows 10 và 11 có sẵn).
-
-```cmd
-git clone https://github.com/FakerHecker/typing_vietnamese.git
-cd typing_vietnamese
-build.cmd
-bin\GoViet.exe
-```
-
-`build.cmd` chạy bộ test trước, chỉ tạo `bin\GoViet.exe` khi test qua. Ứng dụng không cần cài đặt, không cần quyền quản trị và không tự chạy cùng Windows.
+Cần Windows có .NET Framework 4.x (Windows 10 và 11 có sẵn). Mở file là chạy, không cần cài đặt, không cần quyền quản trị và không tự chạy cùng Windows. File chưa có chữ ký số nên SmartScreen có thể cảnh báo: bấm **More info** rồi **Run anyway**, hoặc tự biên dịch từ mã nguồn như hướng dẫn bên dưới.
 
 Trước khi gõ:
 
 1. Chọn bàn phím English (United States) US bằng Windows + Space.
-2. Tắt UniKey, OpenKey hoặc bộ gõ khác, nếu không mỗi phím sẽ bị xử lý hai lần.
+2. Thoát hẳn UniKey, OpenKey, EVKey hoặc bộ gõ khác, nếu không mỗi phím sẽ bị xử lý hai lần (ví dụ ra `dâú` thay vì `dấu`).
 3. Tìm biểu tượng **V** cạnh đồng hồ. Nếu không thấy, mở vùng biểu tượng ẩn.
 
 Gõ thử `Tooi yeeu tieengs Vieetj!` sẽ ra **Tôi yêu tiếng Việt!**.
@@ -63,11 +54,21 @@ Kết thúc từ trước khi di chuyển con trỏ hoặc đổi cửa sổ.
 - Ứng dụng có vùng nhập riêng, gợi ý tự hoàn thành, chạy với quyền cao hơn, phiên điều khiển từ xa hoặc chặn phím tổng hợp có thể nhận sai chữ.
 - Bộ gõ không đọc lại văn bản đã có. Muốn sửa dấu sau khi di chuyển con trỏ, hãy gõ lại cả từ.
 - Chưa kiểm thử trực tiếp trên Word, Excel, Outlook hay Edge. Test tự động chỉ dùng ô Edit và RichEdit của Windows.
-- File `.exe` không có chữ ký số, nên Windows SmartScreen có thể cảnh báo.
 
 ## Quyền riêng tư
 
 Bộ gõ chỉ giữ từ đang gõ và ngôn ngữ của từ trước trong RAM. Không ghi nhật ký phím, không dùng clipboard, không kết nối mạng.
+
+## Biên dịch từ mã nguồn
+
+```cmd
+git clone https://github.com/FakerHecker/typing_vietnamese.git
+cd typing_vietnamese
+build.cmd
+bin\GoViet.exe
+```
+
+`build.cmd` dùng `csc.exe` đi kèm .NET Framework, chạy bộ test trước và chỉ tạo `bin\GoViet.exe` khi test qua.
 
 ## Đóng góp
 
