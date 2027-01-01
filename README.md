@@ -33,7 +33,12 @@ Gõ thử `Tooi yeeu tieengs Vieetj!` sẽ ra **Tôi yêu tiếng Việt!**.
 | Bỏ dấu trong từ đang gõ | `z` | `0` |
 | Ví dụ **đường** | `dduowngf` | `d9uo7ng2` |
 
-Dấu đặt theo kiểu **hòa**, **thúy**. Backspace xóa một chữ hiển thị.
+Dấu đặt theo kiểu **hòa**, **thúy**.
+
+- Gõ nhầm dấu thì gõ tiếp dấu đúng: `tatfs` ra **tát**.
+- Backspace xóa một chữ hiển thị. Nếu chữ vừa xóa là chữ gõ nhầm làm từ mất dấu, dấu trở lại ở phím tiếp theo: `tieengsl`, Backspace, Space ra **tiếng**. Nếu xóa xong mà dấu nằm lệch, ví dụ `vuasn`, Backspace, thì Space hoặc dấu câu đặt lại thành **vúa**.
+- Phím bỏ dấu lặp liền nhau sẽ hoàn tác: `aaa` ra **aa**, `xooong` ra **xoong**.
+- Với VNI, chữ số đứng đầu từ là số thường: `1ca6y` ra **1cây**.
 
 ### Gõ lẫn tiếng Anh (Telex)
 
@@ -41,17 +46,20 @@ Bộ gõ có một danh sách từ tiếng Anh ngoại tuyến và nhớ ngôn n
 
 - `Hello world this is a test` giữ nguyên. `Tooi love you` ra **Tôi love you**.
 - Sau một từ tiếng Anh, từ tiếp theo được giữ nguyên nếu còn khớp danh sách. Gõ `tooi` thì bộ gõ chuyển lại thành **tôi**.
-- `the moon` giữ nguyên, `hocj moon` ra **học môn**: khi từ trước có dấu tiếng Việt, bộ gõ ưu tiên cách ghép tiếng Việt. Dấu câu xóa ngữ cảnh này.
-- Với tiền tố mơ hồ, bộ gõ chờ phím tiếp theo chứ không đoán theo thời gian. `ex` hiện **ex**; gõ tiếp thành `extension` thì giữ nguyên, nhấn Space ngay sau `ex` thì ra **ẽ**. Tương tự, `bes` + Space ra **bé**, còn `best` giữ nguyên.
+- `the moon` giữ nguyên, `hocj moon` ra **học môn**: khi từ trước có dấu tiếng Việt, bộ gõ ưu tiên cách ghép tiếng Việt. Từ không dấu nhưng đúng âm tiết tiếng Việt cũng tính, nên `hai moon` ra **hai môn**. Dấu câu xóa ngữ cảnh này, trừ dấu gạch nối: `oo-too` ra **ô-tô**.
+- Với tiền tố mơ hồ, bộ gõ chờ phím tiếp theo chứ không đoán theo thời gian. `ex` hiện **ex**; gõ tiếp thành `extension` thì giữ nguyên, nhấn Space, Enter, Tab hoặc dấu câu ngay sau `ex` thì ra **ẽ**. Tương tự, `bes` + Space ra **bé**, còn `best` giữ nguyên. Riêng `cos` hiện **có** ngay, gõ tiếp `t` thì trở lại `cost`.
 - `aa`, `aw`, `ow`, `w` có thể hiện nguyên phím đến hết từ: `aa` + Space ra **â**, `Aaron` giữ nguyên. `coffee` không mất chữ **f** thứ hai.
-- `as` và `six` gõ riêng ra **á** và **sĩ**, nhưng `hello as` và `the six` giữ nguyên. Từ đầu câu hoặc từ ngoài danh sách vẫn có thể bị thêm dấu; một số từ như `this` luôn được giữ nguyên.
+- `as` và `six` gõ riêng ra **á** và **sĩ**, nhưng `hello as` và `the six` giữ nguyên. Từ đầu câu hoặc từ ngoài danh sách vẫn có thể bị thêm dấu; `test`, `taxi`, `virus`, `sofa`, `visa` luôn được giữ nguyên. `this` ra **thí** khi đứng sau từ tiếng Việt, các chỗ khác giữ nguyên.
+- Ở đầu câu, `moon`, `this`, `too`, `these`, `there`, `last`, `rest` chờ từ tiếp theo: `Moon hocj` thành **Môn học**, `Moon light` giữ nguyên.
+- Muốn chọn hẳn một nghĩa: `mono` ra **môn**, `mooon` ra **moon**; `thiss` ra **thí**; `bus` ra **bú**, `buss` ra **bus**, riêng `xe bus` giữ nguyên.
 
 Kết thúc từ trước khi di chuyển con trỏ hoặc đổi cửa sổ.
 
 ## Giới hạn
 
 - Chỉ nhận phím từ bàn phím vật lý với bố trí US. Đây là bộ gõ dùng hook bàn phím, chưa phải bộ gõ TSF.
-- Ứng dụng có vùng nhập riêng, gợi ý tự hoàn thành, chạy với quyền cao hơn, phiên điều khiển từ xa hoặc chặn phím tổng hợp có thể nhận sai chữ.
+- Trên thanh địa chỉ trình duyệt, nếu Backspace chỉ xóa phần gợi ý bôi đen thì bộ gõ vẫn tính là đã xóa một chữ; hãy gõ lại từ đó.
+- Ứng dụng có vùng nhập riêng, tự hoàn thành ngoài trình duyệt (như ô Excel), chạy với quyền cao hơn, phiên điều khiển từ xa hoặc chặn phím tổng hợp có thể nhận sai chữ.
 - Bộ gõ không đọc lại văn bản đã có. Muốn sửa dấu sau khi di chuyển con trỏ, hãy gõ lại cả từ.
 - Chưa kiểm thử trực tiếp trên Word, Excel, Outlook hay Edge. Test tự động chỉ dùng ô Edit và RichEdit của Windows.
 

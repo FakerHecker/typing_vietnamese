@@ -6,6 +6,7 @@ using System.Text;
 static class Runner
 {
     static int failed;
+    static bool sampled;
     static System.Windows.Forms.TextBox plain;
     static System.Windows.Forms.RichTextBox rich;
     static HashSet<string> cases = new HashSet<string>();
@@ -15,18 +16,42 @@ static class Runner
         string result="";
         foreach (char c in keys) result=engine.Feed(c);
         if (!cases.Add((vni?"V":"T")+keys) && result==expected) return;
-        if (result==expected) {
-            WindowsInput.Replay(plain,vni,keys,expected);
-            WindowsInput.Replay(rich,vni,keys,expected);
+        if (result==expected && (!sampled || cases.Count%20==0)) {
+            WindowsInput.Replay(plain,vni,keys,expected,false);
+            WindowsInput.Replay(rich,vni,keys,expected,true);
         }
-        if (result!=expected && ++failed<50) Console.WriteLine("{0} {1}: {2} != {3}",vni?"V":"T",keys.Replace("\b","<BS>"),result,expected);
+        if (result!=expected && ++failed<50) Console.WriteLine("{0} {1}: {2} != {3}",vni?"V":"T",keys.Replace("\b","<BS>").Replace("\r","<CR>"),result,expected);
+    }
+    // Real controls take about 2 ms per case, so generated cases replay one in twenty.
+    static void CheckSampled(bool vni, string keys, string expected)
+    {
+        sampled=true;
+        Check(vni,keys,expected);
+        sampled=false;
     }
     [STAThread] static int Main()
     {
         Console.OutputEncoding=Encoding.UTF8;
-        plain=new System.Windows.Forms.TextBox();
+        plain=new System.Windows.Forms.TextBox { Multiline=true };
         rich=new System.Windows.Forms.RichTextBox();
-        Tones.Run(Check); Editing.Run(Check); Clusters.Run(Check);
+        using (var limited=new System.Windows.Forms.TextBox { MaxLength=2 }) {
+            bool web=WindowsInput.Suggests("Chrome_RenderWidgetHostHWND");
+            WindowsInput.Replay(limited,true,"ma6","mâ",web);
+            WindowsInput.Replay(limited,false," dd"," đ",web);
+            if (!WindowsInput.IsAddressBar("OmniboxViewViews","") || WindowsInput.IsAddressBar("","box")) throw new Exception("Address bar only");
+            using (var field=new System.Windows.Forms.TextBox()) {
+                // A page field that selects the rest of a suggestion must not swallow the Backspace.
+                int length=0;
+                field.TextChanged+=delegate {
+                    string typed=field.Text;
+                    bool grew=typed.Length>length; length=typed.Length;
+                    if (grew && (typed=="t" || typed=="te")) { field.Text="teen"; field.Select(typed.Length,4-typed.Length); }
+                };
+                WindowsInput.Replay(field,false,"teen","tên",false);
+            }
+            if (!WindowsInput.Suggests("Chrome_WidgetWin_1")) throw new Exception("Address bar suggestions");
+        }
+        Syllables.Run(CheckSampled); Tones.Run(Check); Editing.Run(Check); Clusters.Run(Check);
         Check(false,"Tooi yeeu tieengs Vieetj!", "Tôi yêu tiếng Việt!");
         Check(false,"Nguyeenx Thij Thuyr", "Nguyễn Thị Thủy");
         Check(false,"ddawng kyss", "đăng kys");

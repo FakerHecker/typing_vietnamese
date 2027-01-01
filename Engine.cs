@@ -8,11 +8,13 @@ internal sealed class Engine
     readonly bool vni;
     public Engine(bool vni) { this.vni = vni; Reset(); }
     public string Word { get; private set; }
-    string raw = "";
-    bool foreign, resync, deferred;
+    // The previous word and its space while its language is still open: "moon " becomes "môn " before "học".
+    public string Lead { get; private set; }
+    string raw = "", leadVietnamese, last;
+    bool foreign, resync, deferred, literal;
     enum Context { Neutral, English, Vietnamese }
     Context context;
-    string pendingVietnamese, repeatedKeys;
+    string pendingVietnamese, repeatedKeys, retone;
     static readonly HashSet<string> English = new HashSet<string>((
         "hello hi hey world this that these those is are was were am be being have has had do does did " +
         "i you he she it we they my your our their his her its me him them us the a an and or but if as " +
@@ -49,8 +51,21 @@ internal sealed class Engine
         ).Split(' '), StringComparer.OrdinalIgnoreCase);
     static readonly HashSet<string> Standalone = new HashSet<string>(
         "test tests testing this is are of".Split(' '), StringComparer.OrdinalIgnoreCase);
+    // Loanwords and names common in Vietnamese text, kept in every context.
+    static readonly HashSet<string> Loanwords = new HashSet<string>(
+        "taxi virus sofa visa mary paris".Split(' '), StringComparer.OrdinalIgnoreCase);
+    // Listed English words that are revised when the next word turns out to be Vietnamese.
+    static readonly HashSet<string> Revisable = new HashSet<string>(
+        "moon this too these there last rest".Split(' '), StringComparer.OrdinalIgnoreCase);
+    // Listed English words whose keys more often open a Vietnamese sentence: ít, ơn.
+    static readonly HashSet<string> VietnameseFirst = new HashSet<string>(
+        "its own tee bee lee".Split(' '), StringComparer.OrdinalIgnoreCase);
+    // Prefixes of listed English words shown in Vietnamese at once: có is far more common than cost, and a
+    // message sent with the mouse never reaches Boundary. The next key still restores "cost".
+    static readonly HashSet<string> ShownAtOnce = new HashSet<string>(
+        "cos tee bee lee".Split(' '), StringComparer.OrdinalIgnoreCase);
     static readonly HashSet<string> VietnameseCues = new HashSet<string>(
-        "anh em con xin chao toi minh ngay hom nay trong khi dang cho mot nguoi tieng viet".Split(' '),
+        "anh em con xin chao toi minh ngay hom nay sinh trong khi dang cho mot nguoi tieng viet".Split(' '),
         StringComparer.OrdinalIgnoreCase);
     static readonly HashSet<string> Prefixes = MakePrefixes();
     static HashSet<string> MakePrefixes()
@@ -66,27 +81,51 @@ internal sealed class Engine
         if (n<2 || n>3 || "sfrxj".IndexOf(Lower(keys[n-1]))<0 || Index(keys[n-2])<0) return false;
         return n==2 || Array.IndexOf(Initials,keys.Substring(0,1).ToLowerInvariant())>=0;
     }
-    static bool VietnameseContext(string word)
+    static bool VietnameseContext(string word, Context previous)
     {
         foreach (char c in word) if (c>127) return true;
-        return VietnameseCues.Contains(word);
+        return VietnameseCues.Contains(word) || (previous!=Context.English &&
+            !English.Contains(word) && Plausible(word,true));
     }
     public void Reset()
     {
-        Word = raw = "";
-        pendingVietnamese = repeatedKeys = null;
-        foreign = deferred = false;
+        Word = raw = Lead = "";
+        pendingVietnamese = repeatedKeys = retone = leadVietnamese = last = null;
+        foreign = deferred = literal = false;
         context = Context.Neutral;
     }
-    public string Boundary(bool space)
+    // VNI digits are commands only after a letter; "1ca6y" starts with a plain 1.
+    public bool Accepts(char key)
     {
-        string result = pendingVietnamese ?? Word;
-        Reset();
-        if (space && !vni) {
-            if (English.Contains(result)) context = Context.English;
-            else if (VietnameseContext(result)) context = Context.Vietnamese;
+        return char.IsLetter(key) || (vni && Word.Length>0 && key>='0' && key<='9');
+    }
+    public string Boundary(char key)
+    {
+        // Backspace is native, so a tone it leaves behind ("vuá" from "vúan") moves back when the word ends.
+        if (resync && !foreign && !deferred && Word.Length>0 && Plausible(Word,true)) {
+            string moved = Finish(Word.ToCharArray(),-1);
+            if (moved!=Word) Word = raw = moved;
         }
-        return result;
+        string result = pendingVietnamese ?? Word;
+        Context previous = context;
+        if (leadVietnamese!=null && (result!=Word || VietnameseCues.Contains(result)))
+            Lead = leadVietnamese;
+        string before = Lead;
+        Reset();
+        if (key==' ' && !vni && previous==Context.Neutral && Revisable.Contains(result)) {
+            foreach (char c in result) Compose(c);
+            string vietnamese = Word+key;
+            Reset();
+            Lead = result+key;
+            leadVietnamese = vietnamese;
+        }
+        if (key==' ') last = result;
+        if (!vni && (key==' ' || key=='-')) {
+            if (result.Length==0) context = previous;
+            else if (key==' ' && English.Contains(result)) context = Context.English;
+            else if (VietnameseContext(result,previous)) context = Context.Vietnamese;
+        }
+        return before+result;
     }
     static char Lower(char c) { return char.ToLowerInvariant(c); }
     static char Case(char old, char c) { return char.IsUpper(old) ? char.ToUpperInvariant(c) : c; }
@@ -127,12 +166,13 @@ internal sealed class Engine
         while (end > 0 && Index(w[end-1]) < 0) end--;
         if (end == 0) return new string(w);
         int first = Start(w,end);
-        for (int j = first; j < end; j++) {
+        // Include the i of gi and the u of qu: a tone typed there moves on, as in gifa, qufa.
+        for (int j = first>0 && Index(w[first-1])>=0 ? first-1 : first; j < end; j++) {
             int t = Index(w[j]) % 6;
             if (tone < 0 && t > 0) tone = t;
             w[j] = Case(w[j], Plain(w[j]));
         }
-        if (end < w.Length && end-first == 2 && Plain(w[first]) == 'u' && Plain(w[first+1]) == 'ơ')
+        if ((end-first > 2 || (end < w.Length && end-first == 2)) && Plain(w[first]) == 'u' && Plain(w[first+1]) == 'ơ')
             w[first] = Case(w[first], 'ư');
         if (tone > 0) {
             int pos = Target(w,first,end);
@@ -140,13 +180,21 @@ internal sealed class Engine
         }
         return new string(w);
     }
+    // huơ, khuơ and thuở keep a plain u while the syllable is open; hương and thương do not.
+    static bool OpenUo(char[] w, int first)
+    {
+        string initial = new string(w,0,first).ToLowerInvariant();
+        return initial=="h" || initial=="kh" || initial=="th";
+    }
     string Transform(char key)
     {
         char k = Lower(key);
         if (key == '\b') { resync = true; return Word.Length == 0 ? "" : Word.Substring(0,Word.Length-1); }
         if (Word.Length == 0) return !vni && k == 'w' ? Case(key,'ư').ToString() : key.ToString();
         char[] w = Word.ToCharArray();
-        if (k == (vni ? '9' : 'd') && (Lower(w[0]) == 'd' || Lower(w[0]) == 'đ')) {
+        int end = w.Length;
+        while (end > 0 && Index(w[end-1]) < 0) end--;
+        if (k == (vni ? '9' : 'd') && (Lower(w[0]) == 'd' || Lower(w[0]) == 'đ') && (end > 0 || w.Length == 1)) {
             bool undo = Lower(w[0]) == 'đ';
             resync = undo;
             w[0] = Case(w[0], undo ? 'd' : 'đ');
@@ -155,10 +203,8 @@ internal sealed class Engine
         if (k == (vni ? '0' : 'z')) {
             for (int j=0; j<w.Length; j++) w[j]=Case(w[j],Lower(w[j])=='đ'?'d':Root(w[j]));
             string cleared=new string(w);
-            if (cleared!=Word) { resync = true; return cleared; }
+            if (cleared!=Word) return cleared;
         }
-        int end = w.Length;
-        while (end > 0 && Index(w[end-1]) < 0) end--;
         int first = Start(w,end);
         if (end > 0) {
             if (end-first==2 && Plain(w[first])=='ư' && Plain(w[first+1])=='o' && k!=(vni?'7':'w') && k!='o')
@@ -182,14 +228,19 @@ internal sealed class Engine
                 if ((vni ? k=='8' : k=='w') && root=='a') shape='ă';
                 if ((vni ? k=='7' : k=='w') && (root=='u' || root=='o')) shape=root=='u'?'ư':'ơ';
                 if (shape=='\0') continue;
+                char[] unshaped = (char[])w.Clone();
                 bool undo = Plain(w[j])==shape;
                 resync = undo;
                 if (undo && !vni && shape=='ư' && raw.Length==1 && Lower(raw[0])=='w') return raw;
                 int t = Index(w[j])%6;
                 w[j]=Case(w[j], Rows[Index(undo ? root : shape)+t]);
-                if (shape=='ơ' && j>first && Root(w[j-1])=='u' && !(first==2 && Lower(w[0])=='t' && Lower(w[1])=='h' && end==w.Length))
-                    w[j-1]=Case(w[j-1],undo?'u':'ư');
-                return Finish(w,-1)+(undo ? key.ToString() : "");
+                if (shape=='ơ' && j>first && Root(w[j-1])=='u' && !(OpenUo(w,first) && j==w.Length-1))
+                    w[j-1]=Case(w[j-1], Rows[Index(undo ? 'u' : 'ư')+Index(w[j-1])%6]);
+                string shaped = Finish(w,-1);
+                if (undo) return shaped+key;
+                if (Plausible(shaped)) return shaped;
+                // khoeo, ngoao: the last o is a vowel of its own, not a circumflex for the first.
+                w = unshaped;
             }
         }
         if (!vni && k=='w' && end==0) return Word+Case(key,'ư');
@@ -197,24 +248,47 @@ internal sealed class Engine
     }
     public string Push(char key)
     {
+        Type(key);
+        if (leadVietnamese!=null && key!='\b' && !foreign && !deferred && Word!=raw && Plausible(Word,true)) {
+            Lead = leadVietnamese;
+            leadVietnamese = null;
+        }
+        return Word;
+    }
+    string Type(char key)
+    {
         if (Word.Length>=32 && key!='\b') Reset();
-        if (vni) return Compose(key);
         if (key=='\b') {
             repeatedKeys = null;
-            if (!deferred && !foreign) return Compose(key);
-            string shorter = Word.Substring(0,Word.Length-1);
+            if (Word.Length==0) { Reset(); return Word; }
+            if ((!deferred && !foreign) || literal) return Compose(key);
+            string shorter = Word.Substring(0,Word.Length-1), lead = Lead, revised = leadVietnamese, before = last;
             Context previous = context;
             Reset();
             context = previous;
-            foreach (char c in shorter) Push(c);
-            // Backspace is delivered natively: never change the remaining visible letters.
+            last = before;
+            foreach (char c in shorter) Type(c);
+            Lead = lead;
+            leadVietnamese = revised;
+            // Backspace is delivered natively and removes one visible letter. After a slip such as
+            // "tieengsl" the marks come back with the next key, never while still deleting.
             if (Word!=shorter) {
+                pendingVietnamese = Word;
+                repeatedKeys = null;
                 Word = raw = shorter;
-                foreign = true;
+                foreign = literal = false;
+                deferred = true;
             }
             return Word;
         }
-        if (foreign) return Compose(key);
+        if (vni && deferred) {
+            string keys = raw;
+            Word = raw = "";
+            pendingVietnamese = null;
+            deferred = false;
+            foreach (char c in keys) Compose(c);
+        }
+        if (vni || foreign) return Compose(key);
         if (repeatedKeys!=null) {
             // Repeated tone keys undo a mark at word end, but both letters belong in a longer word.
             foreign = true;
@@ -222,12 +296,30 @@ internal sealed class Engine
             repeatedKeys = null;
             return Word;
         }
+        // Composed letters in raw mean Backspace cut a Vietnamese word: no keys are left to restore as English.
+        if (literal || Array.Exists(raw.ToCharArray(), c => c>127)) return Compose(key);
         string candidate = raw + key;
+        // "this" stays English, so a second s asks for the Vietnamese reading.
+        if (deferred && raw.Equals("this",StringComparison.OrdinalIgnoreCase) && Lower(key)=='s') {
+            string keys = raw;
+            Word = raw = "";
+            deferred = false;
+            foreach (char c in keys) Compose(c);
+            return Word;
+        }
+        if (Loanwords.Contains(candidate) || (candidate.Equals("bus",StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(last,"xe",StringComparison.OrdinalIgnoreCase))) {
+            deferred = true;
+            pendingVietnamese = null;
+            return Word = raw = candidate;
+        }
         bool known = English.Contains(candidate);
         bool prefix = Prefixes.Contains(candidate);
         bool shortTone = ShortTone(candidate);
-        bool english = known && (context==Context.English || Standalone.Contains(candidate) ||
-            (context==Context.Neutral && !shortTone));
+        bool english = known && (context==Context.English ||
+            (Standalone.Contains(candidate) &&
+                !(context==Context.Vietnamese && candidate.Equals("this",StringComparison.OrdinalIgnoreCase))) ||
+            (context==Context.Neutral && !shortTone && !VietnameseFirst.Contains(candidate)));
         bool hold = prefix && (context==Context.English || !shortTone || candidate.Length>=3 ||
             (!known && Lower(candidate[0])!='a'));
         if (context==Context.Vietnamese && !known && candidate.Length>=3 && !deferred)
@@ -236,7 +328,8 @@ internal sealed class Engine
         if (context!=Context.Vietnamese && raw.Length>1 &&
             "aeo".IndexOf(Lower(key))>=0 && Lower(raw[raw.Length-1])==Lower(key))
             hold |= Array.IndexOf(Initials,raw.Substring(0,raw.Length-1).ToLowerInvariant())>=0;
-        hold |= deferred && raw.IndexOf("x",StringComparison.OrdinalIgnoreCase)>=0;
+        hold |= deferred && raw.IndexOf("x",StringComparison.OrdinalIgnoreCase)>0;
+        if (ShownAtOnce.Contains(candidate)) hold = false;
         pendingVietnamese = null;
         bool secondSyllable = deferred && raw.Length>=3 && Index(key)>=0 &&
             Lower(raw[raw.Length-2])=='s' && "cpt".IndexOf(Lower(raw[raw.Length-1]))>=0 &&
@@ -263,7 +356,10 @@ internal sealed class Engine
             deferred = true;
             return Word = raw = candidate;
         }
-        if (repeat && resync && raw!=candidate) repeatedKeys = candidate;
+        // "mongoo" undoes a circumflex set from a distance, so it may still become "mongoose".
+        bool distant = raw.Length>0 && candidate.Length>2 && "aeo".IndexOf(Lower(key))>=0 &&
+            Lower(candidate[candidate.Length-2])==Lower(key) && Lower(candidate[candidate.Length-3])!=Lower(key);
+        if ((repeat || distant) && resync && raw!=candidate) repeatedKeys = candidate;
         if (known && context==Context.Vietnamese &&
             Word!=candidate && !Plausible(Word,true)) {
             deferred = true;
@@ -278,39 +374,81 @@ internal sealed class Engine
     }
     string Compose(char key)
     {
+        if (foreign && retone!=null) {
+            if (key!='\b' && (vni ? "12345" : "sfrxj").IndexOf(Lower(key))>=0) {
+                Word = retone;
+                foreign = false;
+            }
+            retone = null;
+        }
+        if (literal && !vni && Lower(key)=='w' && Lower(Word[0])=='w' && Word.Length==1) {
+            foreign = true;
+            return Word = raw = Word+key+key;
+        }
         if (foreign) {
             Word = key=='\b' ? Word.Substring(0,Word.Length-1) : Word+key;
             if (Word.Length==0) Reset();
             return Word;
         }
         resync = false;
+        bool repeated = raw.Length>0 && Lower(raw[raw.Length-1])==Lower(key);
         Word = Transform(key);
-        if (key=='\b' || resync) raw = Word; else raw += key;
-        if (Word != raw && !Plausible(Word)) { Word = raw; foreign = true; }
+        // Only a doubled key is an undo. "beeper" also toggles ê, but must keep every letter.
+        if (key!='\b' && resync && repeated) literal = true;
+        // After Backspace raw holds composed text, so follow Word once a tone moves: never restore "qúa".
+        if (key=='\b' || (resync && repeated) ||
+            (Array.Exists(raw.ToCharArray(), c => c>127) && !Word.StartsWith(raw,StringComparison.Ordinal))) raw = Word; else raw += key;
+        if (Word.Length==0) literal = false;
+        if (Word != raw && !Plausible(Word)) {
+            // "tatf": wait for the corrected tone key instead of giving up on the syllable.
+            if ((vni ? "12345" : "sfrxj").IndexOf(Lower(key))>=0) retone = Finish(Word.ToCharArray(),0);
+            if (retone!=null && !Plausible(retone)) retone = null;
+            Word = raw;
+            foreign = true;
+        }
         return Word;
     }
     static readonly string[] Initials = { "","b","c","ch","d","đ","g","gh","gi","h","k","kh","l","m","n","ng","ngh","nh","p","ph","q","qu","r","s","t","th","tr","v","x" };
-    static readonly string[] Finals = { "","c","ch","m","n","ng","nh","p","t" };
-    static readonly string[] Clusters = { "a","e","i","o","u","y","ai","ao","au","ay","eo","eu","ia","ie","iu","oa","oe","oi","oo","ua","ue","ui","uo","uy","ye","uu",
-        "ieu","yeu","oai","oay","oeo","uai","uay","uoi","uou","uya","uye","uyu","ueu" };
+    static readonly string[] Rimes = ("a ac ach ai am an ang anh ao ap at au ay ăc ăm ăn ăng ăp ăt âc âm ân âng âp ât âu ây " +
+        "e ec em en eng eo ep et ê êch êm ên êng ênh êp êt êu i ia ich im in inh ip it iu iêc iêm iên iêng iêp iêt iêu " +
+        "o oc oi om on ong op ot oa oac oach oai oam oan oang oanh oao oap oat oay oăc oăm oăn oăng oăp oăt " +
+        "oe oem oen oeng oeo oet ooc oong ô ôc ôi ôm ôn ông ôp ôt ơ ơi ơm ơn ơp ơt " +
+        "u ua uc ui um un ung up ut uâc uân uâng uât uây uê uêch uên uênh uơ uôc uôi uôm uôn uông uôt " +
+        "uy uya uych uyn uynh uyp uyt uyu uyên uyêt ư ưa ưc ưi ưm ưn ưng ưp ưt ưu ươ ươc ươi ươm ươn ương ươp ươt ươu " +
+        "y ych yn ynh yp yt yu ya yêm yên yêng yêt yêu").Split(' ');
+    static readonly HashSet<string> Complete = new HashSet<string>(Rimes), Partial = MakePartial();
+    // Every state on the way to a rime: a prefix with any of its marks still missing.
+    static HashSet<string> MakePartial()
+    {
+        var partial = new HashSet<string>();
+        foreach (string rime in Rimes)
+            for (int n=1; n<=rime.Length; n++)
+                for (int mask=0; mask<8; mask++) {
+                    char[] part = rime.Substring(0,n).ToCharArray();
+                    for (int j=0; j<n && j<3; j++) if ((mask>>j&1)!=0) part[j]=Root(part[j]);
+                    partial.Add(new string(part));
+                }
+        // Not rimes, but typed on the way to ông and ôc when ow is corrected to oo.
+        partial.Add("ơn"); partial.Add("ơng"); partial.Add("ơc");
+        return partial;
+    }
     // False when the word cannot be a Vietnamese syllable, so it is typed as English.
     static bool Plausible(string word, bool complete=false)
     {
         char[] w = word.ToCharArray();
         int end = w.Length;
         while (end > 0 && Index(w[end-1]) < 0) end--;
-        if (end == 0) return true;
+        if (end == 0) return !complete;
         int first = Start(w,end);
         string initial = word.Substring(0,first).ToLowerInvariant();
+        if (Array.IndexOf(Initials,initial) < 0) return false;
         string fin = word.Substring(end).ToLowerInvariant();
-        var roots = new System.Text.StringBuilder();
+        var vowels = new System.Text.StringBuilder();
         int tone = 0;
-        for (int j = first; j < end; j++) { roots.Append(Root(w[j])); tone = Math.Max(tone,Index(w[j])%6); }
-        string cluster = roots.ToString();
-        if (Array.IndexOf(Initials,initial) < 0 || Array.IndexOf(Clusters,cluster) < 0) return false;
-        if (fin == "k") return Plain(w[first]) == 'ă' && cluster == "a";
-        if (Array.IndexOf(Finals,fin) < 0) return false;
-        if (complete && cluster=="oe" && Plain(w[first])=='ơ') return false;
+        for (int j = first; j < end; j++) { vowels.Append(Plain(w[j])); tone = Math.Max(tone,Index(w[j])%6); }
+        string rime = vowels+fin;
+        if (fin == "k") return rime == "ăk" || (rime == "ak" && tone == 0);
+        if (!(complete ? Complete : Partial).Contains(rime)) return false;
         if (fin=="c" || fin=="ch" || fin=="p" || fin=="t")
             return tone==1 || tone==5 || (!complete && tone==0);
         return true;
@@ -320,11 +458,20 @@ internal sealed class Engine
     string prefix = "";
     public string Feed(char key)
     {
-        if (key=='\b' && Word.Length==0) {
-            if (prefix.Length>0) prefix=prefix.Substring(0,prefix.Length-1);
-        } else if (char.IsLetter(key) || key=='\b' || (vni && char.IsDigit(key))) Push(key);
-        else { prefix+=Boundary(key==' ')+key; }
-        return prefix+Word;
+        string text=prefix+Lead+Word;
+        if (key=='\b') {
+            Push(key);
+            text=text.Length>0 ? text.Substring(0,text.Length-1) : "";
+        } else if (Accepts(key)) {
+            if (Word.Length>=32) Reset();
+            else text=text.Substring(0,text.Length-Lead.Length-Word.Length);
+            Push(key);
+            text+=Lead+Word;
+        } else {
+            text=text.Substring(0,text.Length-Lead.Length-Word.Length)+Boundary(key)+key;
+        }
+        prefix=text.Substring(0,text.Length-Lead.Length-Word.Length);
+        return text;
     }
 #endif
 }
