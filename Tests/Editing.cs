@@ -7,12 +7,21 @@ public static class Editing
         foreach (string word in Engine.EnglishWords) {
             for (int i=1; i<=word.Length; i++) {
                 string part = "hello " + word.Substring(0,i);
-                check(false,part,part);
+                check(false,part,part=="hello cos" ? "hello có" : part);
             }
             check(false,"hello "+word+" ","hello "+word+" ");
         }
         check(false,"marry blurry parrot valley", "marry blurry parrot valley");
         check(false,"em cos", "em có");
+        // No key follows when a chat message is sent with the mouse, so có must already be on screen.
+        foreach (string lead in new [] { "", "ok ", "hello ", "em ", "ok, " }) {
+            check(false,lead+"cos",lead+"có"); check(false,lead+"Cos",lead+"Có"); check(false,lead+"COS",lead+"CÓ");
+            check(false,lead+"cos\r",lead+"có\r"); check(false,lead+"cos ",lead+"có ");
+            string cost = lead=="em " ? "cót" : "cost";
+            check(false,lead+"cost",lead+cost); check(false,lead+"cost ",lead+cost+" ");
+            check(false,lead+"coss",lead+"cos"); check(false,lead+"cosf",lead+"cò"); check(false,lead+"cos\b",lead+"c");
+            check(false,lead+"cos\bos",lead+"có"); check(false,lead+"cosmetic ",lead+"cosmetic ");
+        }
         foreach (string word in new [] { "extension", "EXTERNAL", "ExTeNsIoN", "example", "export",
             "execute", "exercise", "extract", "explain", "extqwrsj", "next", "text", "texture",
             "fixed", "fox", "exit", "extraordinary", "exquisite" }) {
@@ -122,6 +131,8 @@ public static class Editing
             { "oos", "ố" }, { "oso", "ố" }, { "ows", "ớ" },
             { "osw", "ớ" }, { "uws", "ứ" }, { "usw", "ứ" },
             { "quas", "quá" }, { "quaf", "quà" },
+            { "qusa", "quá" }, { "quns\ba", "quá" }, { "qusn\ba", "quá" }, { "quns\bas", "quas" }, { "tuns\bas", "tuas" },
+            { "vuasn\b ", "vúa " }, { "choasn\b ", "chóa " }, { "ddee\bee", "đê" }, { "tee", "tê" }, { "bee", "bê" }, { "teen", "tên" },
             { "giar", "giả" }, { "gias", "giá" },
             { "uow", "ươ" }, { "uowf", "ườ" },
             { "uows", "ướ" }, { "uowj", "ượ" },

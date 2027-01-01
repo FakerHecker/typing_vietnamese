@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Windows.Automation;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -30,6 +32,7 @@ internal sealed partial class WindowsInput : IDisposable
     [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr hook,int code,IntPtr msg,IntPtr data);
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] static extern short GetKeyState(int key);
+    [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code,uint type);
     [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread,ref FocusInfo info);
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd,int index);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd,System.Text.StringBuilder name,int size);
@@ -85,7 +88,9 @@ internal sealed partial class WindowsInput : IDisposable
     static char Separator(int vk, bool shift)
     {
         if (vk==32) return ' ';
-        if (shift && vk>=48 && vk<=57) return ")!@#$%^&*("[vk-48];
+        if (vk==13) return '\r';
+        if (vk==9) return '\t';
+        if (vk>=48 && vk<=57) return (shift ? ")!@#$%^&*(" : "0123456789")[vk-48];
         int index = Array.IndexOf(Punctuation,vk);
         return index<0 ? '\0' : (shift ? ":+<_>?~{|}\"" : ";=,-./`[\\]'")[index];
     }
@@ -102,10 +107,10 @@ internal sealed partial class WindowsInput : IDisposable
         chord=false;
         if (!Enabled || Down(17) || Down(18) || Down(91) || Down(92)) { engine.Reset(); return false; }
         bool upper=Down(16);
-        if (vk==8 && !upper) { engine.Push('\b'); return false; }
-        bool typing = (vk>=65 && vk<=90) || (Vni && !upper && vk>=48 && vk<=57);
-        char separator = typing ? '\0' : Separator(vk,upper);
-        if (!typing && separator=='\0') { engine.Reset(); return false; }
+        bool letter = vk>=65 && vk<=90;
+        char c = letter ? (char)vk : vk==8 && !upper ? '\b' : Separator(vk,upper);
+        if (c=='\0') { engine.Reset(); return false; }
+        if (letter && !(upper ^ ((GetKeyState(20)&1)!=0))) c=char.ToLowerInvariant(c);
         FocusInfo info=new FocusInfo {size=Marshal.SizeOf(typeof(FocusInfo))};
         if (!GetGUIThreadInfo(0,ref info) || info.focus==IntPtr.Zero) { engine.Reset(); return false; }
         if (focus!=info.focus) { engine.Reset(); focus=info.focus; }
@@ -114,26 +119,108 @@ internal sealed partial class WindowsInput : IDisposable
             GetClassName(focus,name,name.Capacity);
             if (name.ToString().IndexOf("edit",StringComparison.OrdinalIgnoreCase)>=0) { engine.Reset(); return false; }
         }
-        char c=(char)vk;
-        if (!(upper ^ ((GetKeyState(20)&1)!=0))) c=char.ToLowerInvariant(c);
-        if (typing && engine.Word.Length>=32) engine.Reset();
-        if (!typing) c=separator;
-        string before=engine.Word, after=typing ? engine.Push(c) : engine.Boundary(c==' ')+c;
-        if (before+c==after) return false;
-        Input[] events=Replacement(before,after);
+        Input[] events=Handle(engine,c,Suggests(focus) && addressBar);
+        LookForAddressBar();
+        if (events==null) return false;
+        if (IsBrowser(ClassOf(focus))) events=Unselect(events,HasSelection);
         if (events.Length==0) return true;
         uint sent=SendInput((uint)events.Length,events,Marshal.SizeOf(typeof(Input)));
         if (sent!=events.Length) engine.Reset();
         return sent!=0;
     }
-    static Input[] Replacement(string before,string after)
+    // Null when the key alone already produces the right text and can go straight to the application.
+    static Input[] Handle(Engine engine,char key,bool suggests)
+    {
+        if (key=='\b') { engine.Push(key); return null; }
+        bool typing=engine.Accepts(key);
+        if (typing && engine.Word.Length>=32) engine.Reset();
+        string before=engine.Lead+engine.Word, after;
+        if (typing) { engine.Push(key); after=engine.Lead+engine.Word; }
+        else after=engine.Boundary(key)+key;
+        return after==before+key ? null : Replacement(before,after,suggests);
+    }
+    // Browsers select the rest of a suggested address, and the first Backspace would only remove that.
+    // A page field and the address bar share one window class, and a page may reject the spacer, which
+    // costs a letter. So ask which control has the caret, off the hook thread so typing never waits.
+    volatile bool addressBar;
+    int looking;
+    void LookForAddressBar()
+    {
+        if (Interlocked.Exchange(ref looking,1)!=0) return;
+        ThreadPool.QueueUserWorkItem(delegate {
+            try {
+                var element=AutomationElement.FocusedElement.Current;
+                addressBar=IsAddressBar(element.ClassName,element.AutomationId);
+            }
+            catch (Exception) { addressBar=false; } // unknown control: never send the spacer
+            finally { Interlocked.Exchange(ref looking,0); }
+        });
+    }
+    internal static bool IsAddressBar(string className,string id)
+    {
+        return className.EndsWith("OmniboxViewViews") || id=="urlbar-input";
+    }
+    static string ClassOf(IntPtr window)
+    {
+        var name=new System.Text.StringBuilder(128);
+        GetClassName(window,name,name.Capacity);
+        return name.ToString();
+    }
+    static bool Suggests(IntPtr window) { return Suggests(ClassOf(window)); }
+    static bool IsBrowser(string windowClass) { return windowClass.StartsWith("Chrome_") || windowClass.StartsWith("Mozilla"); }
+    internal static bool Suggests(string windowClass)
+    {
+        // A full web input can reject the spacer but still accept both Backspaces.
+        if (windowClass=="Chrome_RenderWidgetHostHWND") return false;
+        return IsBrowser(windowClass);
+    }
+    // A page field may also select the rest of a suggestion. The spacer then takes the selection's place,
+    // so even a full field accepts it. Ask only when a Backspace is about to be sent, and give up quickly
+    // because Windows drops a slow hook.
+    static Input[] Unselect(Input[] events,Func<bool> selected)
+    {
+        return events.Length>0 && events[0].payload.key.vk==8 && selected() ? Clear(events) : events;
+    }
+    [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(Microsoft.Win32.SafeHandles.SafeWaitHandle handle,uint milliseconds);
+    static bool HasSelection()
+    {
+        bool selected=false;
+        var done=new ManualResetEvent(false);
+        ThreadPool.QueueUserWorkItem(delegate {
+            try {
+                object pattern;
+                if (AutomationElement.FocusedElement.TryGetCurrentPattern(TextPattern.Pattern,out pattern))
+                    foreach (var range in ((TextPattern)pattern).GetSelection())
+                        if (range.GetText(1).Length>0) selected=true;
+            }
+            catch (Exception) { selected=false; } // unreadable field: keep plain Backspaces
+            done.Set();
+        });
+        // Not WaitOne: on this STA thread it pumps messages and would let the next key in first.
+        return WaitForSingleObject(done.SafeWaitHandle,150)==0 && selected;
+    }
+    static Input[] Clear(Input[] events)
+    {
+        Input[] all=new Input[events.Length+4];
+        int n=0;
+        Pair(all,ref n,0,0x202F); Pair(all,ref n,8,0);
+        events.CopyTo(all,n);
+        return all;
+    }
+    static Input[] Replacement(string before,string after,bool suggests)
     {
         int start=Common(before,after);
+        // Typing any character replaces the suggestion; it is then deleted like the others.
+        bool clear=suggests && start<before.Length;
         Input[] events=new Input[2*(before.Length+after.Length-2*start)];
         int n=0;
         for (int j=start;j<before.Length;j++) Pair(events,ref n,8,0);
-        for (int j=start;j<after.Length;j++) Pair(events,ref n,0,after[j]);
-        return events;
+        for (int j=start;j<after.Length;j++) {
+            // Enter and Tab must arrive as keys: applications act on them instead of inserting text.
+            if (after[j]=='\r' || after[j]=='\t') Pair(events,ref n,after[j],0);
+            else Pair(events,ref n,0,after[j]);
+        }
+        return clear ? Clear(events) : events;
     }
     internal static int Common(string before,string after)
     {
@@ -141,8 +228,10 @@ internal sealed partial class WindowsInput : IDisposable
         while (i<before.Length && i<after.Length && before[i]==after[i]) i++;
         return i;
     }
+    // VS Code and other editors identify keys by scan code and ignore a Backspace that has none.
     static void Pair(Input[] events,ref int n,ushort vk,ushort scan)
     {
+        if (vk!=0) scan=(ushort)MapVirtualKey(vk,0);
         for (uint up=0;up<=2;up+=2) {
             events[n].type=1;
             events[n++].payload.key=new Keyboard { vk=vk, scan=scan, extra=Tag, flags=(vk==0 ? 4u : 0u)|up };

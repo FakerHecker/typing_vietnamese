@@ -54,7 +54,7 @@ public static class Tones
         const string vni = "12345";
         const string delayed =
             " bas cas car har las mas tas var ans bes des lef les mes mer nex res ses ser tes tex ver " +
-            "dis dif kis lis mis mir sis bos chos cos cof cor hos los mos mor sof sor bus bur cur mus ";
+            "dis dif kis lis mis mir sis bos chos cof cor hos los mos mor sof sor bus bur cur mus ";
         foreach (string row in Tables)
         {
             string[] forms = row.Split('|');
